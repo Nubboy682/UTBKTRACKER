@@ -68,15 +68,31 @@
       pushTimerRef.current = setTimeout(function () { UTBK.Cloud.pushData(data); }, 1500);
     }
 
-    // Tarik data terbaru dari cloud saat aplikasi dibuka
+    // Tarik data terbaru dari cloud saat aplikasi dibuka (termasuk redirect konfirmasi email)
     React.useEffect(function () {
-      if (!UTBK.Cloud.enabled() || !session || !UTBK.Cloud.getSession()) return;
-      UTBK.Cloud.fetchData().then(function (r) {
-        if (!r.ok || !r.data) return;
-        setUserData(function (prev) {
-          if (!prev || (r.data._updatedAt || 0) <= (prev._updatedAt || 0)) return prev;
-          UTBK.Storage.saveUserData(session.userId, r.data);
-          return UTBK.Storage.loadUserData(session.userId, prev.profile);
+      if (!UTBK.Cloud.enabled()) return;
+      UTBK.Cloud.consumeUrlSession().then(function (urlSess) {
+        if (urlSess) {
+          var u = { id: urlSess.userId, identifier: urlSess.identifier, nickname: urlSess.nickname || urlSess.identifier, createdAt: new Date().toISOString() };
+          UTBK.Cloud.fetchData().then(function (rem) {
+            var d = rem && rem.ok && rem.data ? rem.data : UTBK.createDefaultUserData(u);
+            if (!(rem && rem.ok && rem.data)) UTBK.Cloud.pushData(d);
+            UTBK.Storage.saveUserData(u.id, d);
+            UTBK.Storage.setSession(u);
+            setSession({ userId: u.id, identifier: u.identifier, nickname: u.nickname });
+            setUserData(UTBK.Storage.loadUserData(u.id, u));
+            showToast('Email terkonfirmasi! Selamat datang, ' + u.nickname + '!', 'success');
+          });
+          return;
+        }
+        if (!session || !UTBK.Cloud.getSession()) return;
+        UTBK.Cloud.fetchData().then(function (r) {
+          if (!r.ok || !r.data) return;
+          setUserData(function (prev) {
+            if (!prev || (r.data._updatedAt || 0) <= (prev._updatedAt || 0)) return prev;
+            UTBK.Storage.saveUserData(session.userId, r.data);
+            return UTBK.Storage.loadUserData(session.userId, prev.profile);
+          });
         });
       });
     }, []);

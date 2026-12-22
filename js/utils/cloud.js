@@ -89,9 +89,37 @@
     enabled: enabled,
     getSession: getSession,
 
+    // Tangkap sesi otomatis jika user masuk dari link konfirmasi email (#access_token=...)
+    consumeUrlSession: function () {
+      if (!enabled() || !window.location.hash || window.location.hash.indexOf('access_token=') === -1) {
+        return Promise.resolve(null);
+      }
+      var params = new URLSearchParams(window.location.hash.slice(1));
+      var accessToken = params.get('access_token');
+      var refreshToken = params.get('refresh_token') || '';
+      var expiresIn = Number(params.get('expires_in') || 3600);
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, document.title, window.location.pathname + window.location.search);
+      }
+      if (!accessToken) return Promise.resolve(null);
+      return request('/auth/v1/user', {}, accessToken).then(function (r) {
+        if (!r.ok || !r.body || !r.body.id) return null;
+        return storeAuth({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+          expires_in: expiresIn,
+          user: r.body,
+        });
+      });
+    },
+
     signUp: function (identifier, nickname, password) {
       var clean = String(identifier).trim().toLowerCase();
-      return request('/auth/v1/signup', {
+      var redirectUrl = window.location.origin && window.location.origin !== 'null'
+        ? (window.location.origin + window.location.pathname)
+        : '';
+      var path = '/auth/v1/signup' + (redirectUrl ? ('?redirect_to=' + encodeURIComponent(redirectUrl)) : '');
+      return request(path, {
         method: 'POST',
         body: { email: toEmail(clean), password: password, data: { nickname: nickname, identifier: clean } },
       }).then(function (r) {
